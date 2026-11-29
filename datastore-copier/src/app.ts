@@ -17,6 +17,7 @@ import {
     cloneDatastoreValue,
     compressJsonToBase64,
     compressJsonToGzipBlob,
+    DATASTORE_IN_LIMIT,
     datastoreValueToEditorText,
     downloadBlobFile,
     editorTextToDatastoreValue,
@@ -26,6 +27,7 @@ import {
     mapConcurrent,
     replaceDatastoreField,
     replaceDatastoreRules,
+    splitInFilterValues,
     type DatastoreEditorType
 } from './datastore-utils';
 
@@ -296,30 +298,19 @@ export const App = {
         const dsCopyBtn = Utils.$('btn-ds-copy');
         if (dsCopyBtn) dsCopyBtn.onclick = App.openDsCopyModal;
 
-        // Subtabs: Compare vs Clone vs Dista
-        const tabCompare = Utils.$('tab-ds-sub-compare');
-        const tabClone = Utils.$('tab-ds-sub-clone');
-        const tabDista = Utils.$('tab-ds-sub-dista');
-        const viewCompare = Utils.$('ds-subview-compare');
-        const viewClone = Utils.$('ds-subview-clone');
-        const viewDista = Utils.$('ds-subview-dista');
-        if (tabCompare && tabClone && viewCompare && viewClone) {
-            tabCompare.onclick = () => {
-                tabCompare.classList.add('on');
-                tabClone.classList.remove('on');
-                if (tabDista) tabDista.classList.remove('on');
-                viewCompare.style.display = 'block';
-                viewClone.style.display = 'none';
-                if (viewDista) viewDista.style.display = 'none';
-            };
-            tabClone.onclick = () => {
-                tabClone.classList.add('on');
-                tabCompare.classList.remove('on');
-                if (tabDista) tabDista.classList.remove('on');
-                viewClone.style.display = 'block';
-                viewCompare.style.display = 'none';
-                if (viewDista) viewDista.style.display = 'none';
-
+        // Subtabs: Compare vs Clone vs Dista vs In-Place Replace
+        const subtabs = [
+            { id: 'compare', tab: Utils.$('tab-ds-sub-compare'), view: Utils.$('ds-subview-compare') },
+            { id: 'clone', tab: Utils.$('tab-ds-sub-clone'), view: Utils.$('ds-subview-clone') },
+            { id: 'dista', tab: Utils.$('tab-ds-sub-dista'), view: Utils.$('ds-subview-dista') },
+            { id: 'replace', tab: Utils.$('tab-ds-sub-replace'), view: Utils.$('ds-subview-replace') }
+        ];
+        const activateDsSubtab = (activeId: string) => {
+            subtabs.forEach(s => {
+                if (s.tab) s.tab.classList.toggle('on', s.id === activeId);
+                if (s.view) s.view.style.display = s.id === activeId ? 'block' : 'none';
+            });
+            if (activeId === 'clone') {
                 const cloneSrc = Utils.$('ds-clone-src') as HTMLInputElement | null;
                 const cloneTgt = Utils.$('ds-clone-tgt') as HTMLInputElement | null;
                 const cloneSrcDb = Utils.$('ds-clone-src-db') as HTMLInputElement | null;
@@ -329,29 +320,34 @@ export const App = {
                 if (cloneSrcDb && !cloneSrcDb.value && State.ds.srcDb) cloneSrcDb.value = State.ds.srcDb;
                 if (cloneTgtDb && !cloneTgtDb.value && State.ds.tgtDb) cloneTgtDb.value = State.ds.tgtDb;
                 UI.renderDsRules('ds-clone-rules-container', false);
-            };
-            if (tabDista && viewDista) {
-                tabDista.onclick = () => {
-                    tabDista.classList.add('on');
-                    tabCompare.classList.remove('on');
-                    tabClone.classList.remove('on');
-                    viewDista.style.display = 'block';
-                    viewCompare.style.display = 'none';
-                    viewClone.style.display = 'none';
-
-                    const distaSrc = Utils.$('ds-dista-src') as HTMLInputElement | null;
-                    const distaTgt = Utils.$('ds-dista-tgt') as HTMLInputElement | null;
-                    const distaSrcDb = Utils.$('ds-dista-src-db') as HTMLInputElement | null;
-                    const distaTgtDb = Utils.$('ds-dista-tgt-db') as HTMLInputElement | null;
-                    if (distaSrc && !distaSrc.value && State.ds.src) distaSrc.value = State.ds.src;
-                    if (distaTgt && !distaTgt.value && State.ds.tgt) distaTgt.value = State.ds.tgt;
-                    if (distaSrcDb && !distaSrcDb.value && State.ds.srcDb) distaSrcDb.value = State.ds.srcDb;
-                    if (distaTgtDb && !distaTgtDb.value && State.ds.tgtDb) distaTgtDb.value = State.ds.tgtDb;
-                    UI.renderDsRules('ds-dista-rules-container', false);
-                    App.updateDistaLiveFilters();
-                };
+            } else if (activeId === 'dista') {
+                const distaSrc = Utils.$('ds-dista-src') as HTMLInputElement | null;
+                const distaTgt = Utils.$('ds-dista-tgt') as HTMLInputElement | null;
+                const distaSrcDb = Utils.$('ds-dista-src-db') as HTMLInputElement | null;
+                const distaTgtDb = Utils.$('ds-dista-tgt-db') as HTMLInputElement | null;
+                if (distaSrc && !distaSrc.value && State.ds.src) distaSrc.value = State.ds.src;
+                if (distaTgt && !distaTgt.value && State.ds.tgt) distaTgt.value = State.ds.tgt;
+                if (distaSrcDb && !distaSrcDb.value && State.ds.srcDb) distaSrcDb.value = State.ds.srcDb;
+                if (distaTgtDb && !distaTgtDb.value && State.ds.tgtDb) distaTgtDb.value = State.ds.tgtDb;
+                UI.renderDsRules('ds-dista-rules-container', false);
+                App.updateDistaLiveFilters();
+            } else if (activeId === 'replace') {
+                const repProj = Utils.$('ds-replace-project') as HTMLInputElement | null;
+                const repDb = Utils.$('ds-replace-db') as HTMLInputElement | null;
+                if (repProj && !repProj.value && State.ds.src) {
+                    repProj.value = State.ds.src;
+                    if (State.ds.inPlaceReplace) State.ds.inPlaceReplace.project = State.ds.src;
+                }
+                if (repDb && !repDb.value && State.ds.srcDb) {
+                    repDb.value = State.ds.srcDb;
+                    if (State.ds.inPlaceReplace) State.ds.inPlaceReplace.db = State.ds.srcDb;
+                }
+                UI.renderDsRules('ds-replace-rules-container', false);
             }
-        }
+        };
+        subtabs.forEach(s => {
+            if (s.tab) s.tab.onclick = () => activateDsSubtab(s.id);
+        });
 
         // Dista workflow selection cards (Task Master Template vs Dista Entities)
         const cardTaskMaster = Utils.$('card-dista-wf-taskmaster');
@@ -456,6 +452,82 @@ export const App = {
 
         const startCloneBtn = Utils.$('btn-ds-start-clone');
         if (startCloneBtn) startCloneBtn.onclick = App.startKindClone;
+
+        // In-Place Find & Replace bindings
+        const addReplaceRuleBtn = Utils.$('btn-add-ds-replace-rule');
+        if (addReplaceRuleBtn) {
+            addReplaceRuleBtn.onclick = () => {
+                if (!State.ds.modRules) State.ds.modRules = [];
+                State.ds.modRules.push({
+                    id: 'rule-' + Date.now(),
+                    field: '*',
+                    target: '',
+                    replacement: ''
+                });
+                UI.renderDsRules('ds-replace-rules-container', false);
+                UI.renderDsRules('ds-rules-container', false);
+                UI.renderDsRules('ds-clone-rules-container', false);
+                UI.renderDsRules('ds-dista-rules-container', false);
+                SoundFX.playChime();
+            };
+        }
+
+        document.querySelectorAll('input[name="ds-replace-scope"]').forEach(el => {
+            (el as HTMLInputElement).onchange = () => {
+                const scope = (document.querySelector('input[name="ds-replace-scope"]:checked') as HTMLInputElement)?.value || 'all';
+                const idsWrap = Utils.$('ds-replace-ids-wrap');
+                if (idsWrap) idsWrap.style.display = scope === 'ids' ? 'block' : 'none';
+            };
+        });
+
+        const replaceIdsInp = Utils.$('ds-replace-ids') as HTMLTextAreaElement | null;
+        const replaceIdsCount = Utils.$('ds-replace-ids-count');
+        if (replaceIdsInp && replaceIdsCount) {
+            replaceIdsInp.oninput = () => {
+                const vals = [...new Set(splitInFilterValues(replaceIdsInp.value))];
+                if (vals.length === 0) {
+                    replaceIdsCount.style.display = 'none';
+                } else {
+                    const batches = Math.ceil(vals.length / DATASTORE_IN_LIMIT);
+                    replaceIdsCount.textContent = `${vals.length} value${vals.length === 1 ? '' : 's'}${batches > 1 ? ` · ${batches} query batches` : ''}`;
+                    replaceIdsCount.style.display = 'block';
+                }
+            };
+        }
+
+        const replaceScanBtn = Utils.$('btn-ds-replace-scan');
+        if (replaceScanBtn) replaceScanBtn.onclick = App.scanInPlaceReplace;
+
+        const replaceApplyBtn = Utils.$('btn-ds-replace-apply');
+        if (replaceApplyBtn) replaceApplyBtn.onclick = App.applyInPlaceReplace;
+
+        const replaceSearchInp = Utils.$('ds-replace-search') as HTMLInputElement | null;
+        if (replaceSearchInp) {
+            replaceSearchInp.oninput = () => App.renderInPlaceReplacePreview();
+        }
+
+        const setReplaceSelectionAll = (select: boolean) => {
+            if (!State.ds.inPlaceReplace) return;
+            const q = (replaceSearchInp?.value || '').trim().toLowerCase();
+            State.ds.inPlaceReplace.matches.forEach((m: any) => {
+                const matchesSearch = !q || m.keyStr.toLowerCase().includes(q) || (m.displayName || '').toLowerCase().includes(q) || m.changedProps.join(' ').toLowerCase().includes(q);
+                if (!matchesSearch) return;
+                if (select) State.ds.inPlaceReplace!.selected.add(m.keyStr);
+                else State.ds.inPlaceReplace!.selected.delete(m.keyStr);
+            });
+            App.renderInPlaceReplacePreview();
+        };
+
+        const replaceSelectAllBtn = Utils.$('btn-ds-replace-select-all');
+        if (replaceSelectAllBtn) replaceSelectAllBtn.onclick = () => setReplaceSelectionAll(true);
+
+        const replaceDeselectAllBtn = Utils.$('btn-ds-replace-deselect-all');
+        if (replaceDeselectAllBtn) replaceDeselectAllBtn.onclick = () => setReplaceSelectionAll(false);
+
+        const replaceMasterChk = Utils.$('chk-ds-replace-master') as HTMLInputElement | null;
+        if (replaceMasterChk) {
+            replaceMasterChk.onchange = () => setReplaceSelectionAll(replaceMasterChk.checked);
+        }
 
         const toggleAssistBtn = Utils.$('btn-toggle-assist');
         if (toggleAssistBtn) toggleAssistBtn.onclick = () => AssistUI.toggle();
@@ -4457,6 +4529,390 @@ export const App = {
                 'FAILED'
             );
         }
+    },
+
+    renderInPlaceReplacePreview: (): void => {
+        const rep = State.ds.inPlaceReplace;
+        if (!rep) return;
+        const tbody = Utils.$('ds-replace-preview-tbody');
+        const matchBadge = Utils.$('ds-replace-match-count');
+        const selBadge = Utils.$('ds-replace-selected-count');
+        const applyBtn = Utils.$('btn-ds-replace-apply') as HTMLButtonElement | null;
+        const masterChk = Utils.$('chk-ds-replace-master') as HTMLInputElement | null;
+        const q = ((Utils.$('ds-replace-search') as HTMLInputElement | null)?.value || '').trim().toLowerCase();
+
+        if (matchBadge) matchBadge.textContent = `${rep.matches.length} matched`;
+        if (selBadge) selBadge.textContent = `${rep.selected.size} selected`;
+        if (applyBtn) {
+            applyBtn.disabled = rep.selected.size === 0;
+            applyBtn.innerHTML = `<i class="fa-solid fa-bolt"></i> Apply Find & Replace to Selected (${rep.selected.size})`;
+        }
+
+        if (!tbody) return;
+        const visible = rep.matches.filter((m: any) =>
+            !q || m.keyStr.toLowerCase().includes(q) || (m.displayName || '').toLowerCase().includes(q) || m.changedProps.join(' ').toLowerCase().includes(q)
+        );
+
+        if (masterChk) {
+            masterChk.checked = visible.length > 0 && visible.every((m: any) => rep.selected.has(m.keyStr));
+        }
+
+        if (visible.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" class="px-3 py-6 text-center text-zinc-400">No matching entities found.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = visible.map((m: any) => {
+            const checked = rep.selected.has(m.keyStr) ? 'checked' : '';
+            return `
+                <tr class="hover:bg-white/5">
+                    <td class="px-3 py-2"><input type="checkbox" class="chk-ds-replace-row" data-key="${Utils.escapeHtml(m.keyStr)}" ${checked} /></td>
+                    <td class="px-3 py-2 mono text-cyan-300">${Utils.escapeHtml(m.keyStr)}</td>
+                    <td class="px-3 py-2 text-zinc-200">${Utils.escapeHtml(m.displayName || '—')}</td>
+                    <td class="px-3 py-2 mono text-zinc-300 text-[11px]">${Utils.escapeHtml(m.changedProps.join(', '))}</td>
+                    <td class="px-3 py-2 text-right font-bold mono text-emerald-400">${m.replacementCount}</td>
+                </tr>
+            `;
+        }).join('');
+
+        tbody.querySelectorAll('.chk-ds-replace-row').forEach(chk => {
+            (chk as HTMLInputElement).onchange = (e: any) => {
+                const key = e.target.dataset.key;
+                if (!key) return;
+                if (e.target.checked) rep.selected.add(key);
+                else rep.selected.delete(key);
+                App.renderInPlaceReplacePreview();
+            };
+        });
+    },
+
+    scanInPlaceReplace: async (): Promise<void> => {
+        const project = (Utils.$('ds-replace-project') as HTMLInputElement | null)?.value.trim() || '';
+        const db = (Utils.$('ds-replace-db') as HTMLInputElement | null)?.value.trim() || '(default)';
+        const kind = (Utils.$('ds-replace-kind') as HTMLInputElement | null)?.value.trim() || '';
+        const scope = (document.querySelector('input[name="ds-replace-scope"]:checked') as HTMLInputElement)?.value || 'all';
+        const idsRaw = (Utils.$('ds-replace-ids') as HTMLTextAreaElement | null)?.value || '';
+        const activeRules = (State.ds.modRules || []).filter(r => r && r.target);
+
+        if (!project) { Utils.toast('Please select a Project.', 'err'); return; }
+        if (!kind) { Utils.toast('Please select an Entity Kind.', 'err'); return; }
+        if (activeRules.length === 0) { Utils.toast('Please enter at least one substring to find.', 'err'); return; }
+        if (scope === 'ids' && splitInFilterValues(idsRaw).length === 0) {
+            Utils.toast('Please enter at least one Entity ID / Key.', 'err');
+            return;
+        }
+
+        State.ds.inPlaceReplace = { project, db, kind, matches: [], selected: new Set<string>() };
+        const previewBox = Utils.$('ds-replace-preview-box');
+        if (previewBox) previewBox.style.display = 'none';
+
+        Utils.show('sec-loading');
+        Utils.hide('load-ds-stats');
+        Utils.show('btn-cancel-ds');
+        Utils.$('load-title')!.textContent = 'Scanning Entities for Substring Matches...';
+        Utils.$('load-msg')!.textContent = `Querying ${kind} in ${project}...`;
+        State.cancelDs = false;
+        const controller = beginDsOperation();
+
+        try {
+            const dbClean = (db === '(default)' || !db) ? '' : db;
+            const partitionId: any = { projectId: project };
+            if (dbClean) partitionId.databaseId = dbClean;
+
+            const filterSets = scope === 'ids'
+                ? buildChunkedDatastoreFilterSets([{ prop: '__key__', op: 'IN', type: 'auto', val: idsRaw }], kind, project, db)
+                : [[]];
+
+            const seenKeys = new Set<string>();
+            const matches: any[] = [];
+            let scanned = 0;
+
+            for (let fIdx = 0; fIdx < filterSets.length; fIdx++) {
+                const applicableFilters = filterSets[fIdx];
+                const body: any = { partitionId, query: { kind: [{ name: kind }] } };
+                if (applicableFilters.length === 1) body.query.filter = applicableFilters[0];
+                else if (applicableFilters.length > 1) body.query.filter = { compositeFilter: { op: 'AND', filters: applicableFilters } };
+
+                let cursor: string | null = null;
+                do {
+                    if (State.cancelDs || controller.signal.aborted) throw new DOMException('Process Cancelled', 'AbortError');
+                    const res = await Api.runDatastoreQuery(project, cursor ? { ...body, query: { ...body.query, startCursor: cursor } } : body, db, controller.signal);
+                    const entities = res.batch?.entityResults || [];
+                    cursor = res.batch?.moreResults === 'NO_MORE_RESULTS' ? null : (res.batch?.endCursor || null);
+
+                    for (const er of entities) {
+                        const ent = er.entity;
+                        if (!ent?.key) continue;
+                        const keyStr = App.formatKey(ent.key);
+                        if (seenKeys.has(keyStr)) continue;
+                        seenKeys.add(keyStr);
+                        scanned++;
+
+                        const origProps = ent.properties || {};
+                        const testProps = cloneDatastoreValue(origProps);
+                        const replacementCount = replaceDatastoreRules(testProps, activeRules);
+                        if (replacementCount > 0) {
+                            const changedProps = Object.keys(origProps).filter(k => !Diff.areValuesEqual(origProps[k], testProps[k]));
+                            const disp = extractEntityDisplayName(ent);
+                            matches.push({
+                                keyStr,
+                                rawKey: ent.key,
+                                displayName: disp?.value,
+                                displayField: disp?.fieldName,
+                                origEntity: ent,
+                                replacementCount,
+                                changedProps
+                            });
+                            State.ds.inPlaceReplace.selected.add(keyStr);
+                        }
+                    }
+                    Utils.$('load-msg')!.textContent = `Scanned ${scanned} entities in ${kind} (${matches.length} matched)...`;
+                } while (cursor);
+            }
+
+            State.ds.inPlaceReplace.matches = matches;
+            Utils.hide('sec-loading');
+            Utils.hide('btn-cancel-ds');
+            if (previewBox) previewBox.style.display = 'block';
+            App.renderInPlaceReplacePreview();
+            Utils.toast(`Scan complete: ${matches.length} of ${scanned} entities matched.`, matches.length > 0 ? 'ok' : 'info');
+        } catch (err: any) {
+            Utils.hide('sec-loading');
+            Utils.hide('btn-cancel-ds');
+            if (isCancellationError(err)) {
+                Utils.toast('Scan cancelled.', 'info');
+                return;
+            }
+            const errMsg = err?.message || String(err);
+            void sendFormspreeOperationEmail({
+                operation: 'Datastore In-Place Replace (Scan)',
+                status: 'FAILED',
+                operatorEmail: State.authEmail,
+                srcProject: project,
+                tgtProject: project,
+                srcDb: db,
+                tgtDb: db,
+                kinds: [kind],
+                summary: `In-place scan failed for ${kind}.`,
+                errorMessage: errMsg
+            });
+            reportAndDownloadDsError('Datastore In-Place Replace (Scan)', errMsg, {
+                sourceProject: project,
+                targetProject: project,
+                srcDb: db,
+                tgtDb: db,
+                kind
+            });
+        } finally {
+            if (dsAbortController === controller) dsAbortController = null;
+        }
+    },
+
+    applyInPlaceReplace: async (): Promise<void> => {
+        const rep = State.ds.inPlaceReplace;
+        if (!rep || rep.selected.size === 0) {
+            Utils.toast('Please select at least one entity to update.', 'warn');
+            return;
+        }
+        const activeRules = (State.ds.modRules || []).filter(r => r && r.target);
+        if (activeRules.length === 0) {
+            Utils.toast('Please enter at least one substring find & replace rule.', 'err');
+            return;
+        }
+
+        const selectedMatches = rep.matches.filter((m: any) => rep.selected.has(m.keyStr));
+        const applyAuditTracking = Boolean((Utils.$('chk-replace-audit-tracking') as HTMLInputElement | null)?.checked);
+        const rulesSummaryHtml = activeRules.map((r, i) =>
+            `<div class="text-xs mono text-zinc-200">Rule #${i + 1} [${Utils.escapeHtml(r.field || '*')}]: <span class="text-rose-300">"${Utils.escapeHtml(r.target)}"</span> → <span class="text-emerald-300">"${Utils.escapeHtml(r.replacement || '')}"</span></div>`
+        ).join('');
+
+        UI.openModal(`
+            <div class="p-6 text-left" style="max-width:520px; margin:0 auto; background:#0c101d; border-radius:16px;">
+                <h3 class="font-bold text-base text-fg mb-2">Confirm In-Place Find &amp; Replace</h3>
+                <p class="text-xs text-muted mb-3">A restorable <code>.json.gz</code> backup will be downloaded first, then <strong>${selectedMatches.length}</strong> entity(s) in <code>${Utils.escapeHtml(rep.project)}</code> (<code>${Utils.escapeHtml(rep.kind)}</code>) will be updated in-place.</p>
+                <div class="p-3 rounded-lg mb-4 space-y-1" style="background:var(--bg2); border:1px solid var(--brd2);">${rulesSummaryHtml}</div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" class="btn btn-s text-xs" id="btn-rep-confirm-cancel">Cancel</button>
+                    <button type="button" class="btn btn-p text-xs bg-emerald-500 hover:bg-emerald-600 text-black font-bold" id="btn-rep-confirm-go">Download Backup &amp; Apply</button>
+                </div>
+            </div>
+        `, 'modal-medium');
+
+        const cancelBtn = Utils.$('btn-rep-confirm-cancel');
+        if (cancelBtn) cancelBtn.onclick = () => UI.closeModal();
+        const goBtn = Utils.$('btn-rep-confirm-go');
+        if (!goBtn) return;
+
+        goBtn.onclick = async () => {
+            UI.closeModal();
+            Utils.show('sec-loading');
+            Utils.hide('load-ds-stats');
+            Utils.show('btn-cancel-ds');
+            Utils.$('load-title')!.textContent = 'Applying In-Place Find & Replace...';
+            Utils.$('load-msg')!.textContent = `Checking permissions on ${rep.project}...`;
+            State.cancelDs = false;
+            const controller = beginDsOperation();
+
+            try {
+                const permCheck = await Api.checkDatastoreWritePermissions(rep.project, controller.signal);
+                if (!permCheck.ok) {
+                    Utils.hide('sec-loading');
+                    Utils.hide('btn-cancel-ds');
+                    const permErrMsg = `Missing required IAM permission(s) on project "${rep.project}": ${permCheck.missing.join(', ')}.`;
+                    void sendFormspreeOperationEmail({
+                        operation: 'Datastore In-Place Replace',
+                        status: 'FAILED',
+                        operatorEmail: State.authEmail,
+                        srcProject: rep.project,
+                        tgtProject: rep.project,
+                        srcDb: rep.db,
+                        tgtDb: rep.db,
+                        kinds: [rep.kind],
+                        summary: `Blocked by missing IAM permissions (${selectedMatches.length} entities selected).`,
+                        errorMessage: permErrMsg,
+                        entities: selectedMatches.map((m: any) => ({ keyStr: m.keyStr, name: m.displayName, status: 'BLOCKED' }))
+                    });
+                    reportAndDownloadDsError('Datastore In-Place Replace (IAM Pre-flight)', permErrMsg, {
+                        sourceProject: rep.project,
+                        targetProject: rep.project,
+                        srcDb: rep.db,
+                        tgtDb: rep.db,
+                        kind: rep.kind
+                    });
+                    return;
+                }
+
+                // 1. Download restorable local backup (.json.gz)
+                const backupTs = new Date().toISOString();
+                const safeDate = backupTs.slice(0, 19).replace(/[:T]/g, '-');
+                const safeKind = rep.kind.replace(/[^a-zA-Z0-9_-]/g, '_');
+                const entityDisplayNames: Record<string, { fieldName: string; value: string }> = {};
+                const backupData = selectedMatches.map((m: any) => {
+                    if (m.displayName && m.displayField) {
+                        entityDisplayNames[m.keyStr] = { fieldName: m.displayField, value: m.displayName };
+                    }
+                    return {
+                        kind: rep.kind,
+                        keyStr: m.keyStr,
+                        action: 'upsert',
+                        prevEntity: cloneDatastoreValue(m.origEntity)
+                    };
+                });
+                const backupPayload = {
+                    backupVersion: '1.1',
+                    type: 'DATASTORE_BACKUP',
+                    timestamp: backupTs,
+                    sourceProject: rep.project,
+                    targetProject: rep.project,
+                    srcDb: rep.db || '(default)',
+                    tgtDb: rep.db || '(default)',
+                    kinds: [rep.kind],
+                    totalEntities: backupData.length,
+                    backupData,
+                    entityDisplayNames
+                };
+                const backupFilename = `backup_${rep.project}_${safeKind}_${safeDate}.json.gz`;
+                const gzipBlob = await compressJsonToGzipBlob(backupPayload);
+                downloadBlobFile(gzipBlob, backupFilename);
+                Utils.toast(`📥 Restorable backup saved: ${backupFilename}`, 'ok');
+
+                // 2. Build updated entities & commit in batches of 250
+                const userAuditName = formatAuditUserName(State.authEmail);
+                const kindProps = State.ds.kindProperties?.[rep.kind] || [];
+                const mutations = selectedMatches.map((m: any) => {
+                    const updated = cloneDatastoreValue(m.origEntity);
+                    replaceDatastoreRules(updated.properties || {}, activeRules);
+                    if (applyAuditTracking) {
+                        applyEntityAuditTracking(updated, m.origEntity, true, userAuditName, kindProps);
+                    }
+                    if (updated.properties) Diff.minifyJsonProperties(updated.properties);
+                    return { upsert: updated };
+                });
+
+                let committed = 0;
+                const BATCH_SIZE = 250;
+                for (let i = 0; i < mutations.length; i += BATCH_SIZE) {
+                    if (State.cancelDs || controller.signal.aborted) throw new DOMException('Process Cancelled', 'AbortError');
+                    const batch = mutations.slice(i, i + BATCH_SIZE);
+                    await Api.commitDatastore(rep.project, batch, rep.db, controller.signal);
+                    committed += batch.length;
+                    Utils.$('load-msg')!.textContent = `Updated ${committed} of ${mutations.length} entities in ${rep.project}...`;
+                }
+
+                const rulesSummary = activeRules.map((r, i) => `Rule #${i + 1} [${r.field || '*'}]: "${r.target}" -> "${r.replacement || ''}"`);
+                const summaryMsg = `Replaced substrings in ${committed} entity(s) of kind '${rep.kind}' in '${rep.project}'.`;
+                void AuditLog.addLog('DATASTORE_INPLACE_REPLACE', rep.project, rep.project, summaryMsg, 'SUCCESS');
+                void sendFormspreeOperationEmail({
+                    operation: 'Datastore In-Place Replace',
+                    status: 'SUCCESS',
+                    operatorEmail: State.authEmail,
+                    srcProject: rep.project,
+                    tgtProject: rep.project,
+                    srcDb: rep.db,
+                    tgtDb: rep.db,
+                    kinds: [rep.kind],
+                    summary: summaryMsg,
+                    rules: rulesSummary,
+                    entities: selectedMatches.map((m: any) => ({ keyStr: m.keyStr, name: m.displayName, status: 'UPDATED' }))
+                });
+
+                Utils.hide('sec-loading');
+                Utils.hide('btn-cancel-ds');
+                Utils.toast(`✅ ${summaryMsg}`, 'ok');
+                UI.openModal(`
+                    <div class="p-6 text-left" style="max-width:500px; margin:0 auto; background:#0c101d; border-radius:16px;">
+                        <div class="flex items-center gap-3 mb-4">
+                            <div class="w-10 h-10 rounded-full flex items-center justify-center" style="background:rgba(16,185,129,0.15); border:1px solid rgba(16,185,129,0.3); color:var(--ok); font-size:18px;">
+                                <i class="fa-solid fa-circle-check"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-base text-fg leading-tight">In-Place Replace Completed!</h3>
+                                <p class="text-xs text-muted">Updated <strong>${committed}</strong> entity(s) in <code>${Utils.escapeHtml(rep.project)}</code> (<code>${Utils.escapeHtml(rep.kind)}</code>).</p>
+                            </div>
+                        </div>
+                        <div class="p-3 rounded-lg mb-4 text-xs text-zinc-300" style="background:var(--bg2); border:1px solid var(--brd2);">
+                            Restorable backup saved as <code class="mono text-cyan-300">${Utils.escapeHtml(backupFilename)}</code>.
+                        </div>
+                        <div class="flex justify-end">
+                            <button type="button" class="btn btn-p text-xs" id="btn-rep-done-close">Done</button>
+                        </div>
+                    </div>
+                `, 'modal-medium');
+                const doneBtn = Utils.$('btn-rep-done-close');
+                if (doneBtn) doneBtn.onclick = () => UI.closeModal();
+            } catch (err: any) {
+                Utils.hide('sec-loading');
+                Utils.hide('btn-cancel-ds');
+                if (isCancellationError(err)) {
+                    Utils.toast('In-place replace cancelled.', 'info');
+                    return;
+                }
+                const errMsg = err?.message || String(err);
+                void AuditLog.addLog('DATASTORE_INPLACE_REPLACE', rep.project, rep.project, `In-place replace failed: ${errMsg}`, 'FAILED');
+                void sendFormspreeOperationEmail({
+                    operation: 'Datastore In-Place Replace',
+                    status: 'FAILED',
+                    operatorEmail: State.authEmail,
+                    srcProject: rep.project,
+                    tgtProject: rep.project,
+                    srcDb: rep.db,
+                    tgtDb: rep.db,
+                    kinds: [rep.kind],
+                    summary: `In-place replace failed for ${rep.kind}.`,
+                    errorMessage: errMsg,
+                    entities: selectedMatches.map((m: any) => ({ keyStr: m.keyStr, name: m.displayName, status: 'FAILED' }))
+                });
+                reportAndDownloadDsError('Datastore In-Place Replace', errMsg, {
+                    sourceProject: rep.project,
+                    targetProject: rep.project,
+                    srcDb: rep.db,
+                    tgtDb: rep.db,
+                    kind: rep.kind
+                });
+            } finally {
+                if (dsAbortController === controller) dsAbortController = null;
+            }
+        };
     }
 };
 

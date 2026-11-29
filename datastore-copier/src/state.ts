@@ -101,6 +101,13 @@ export interface StateType {
         };
         distaWorkflow?: 'taskmaster' | 'entities';
         lastDistaAnalysis?: any;
+        inPlaceReplace?: {
+            project: string;
+            db: string;
+            kind: string;
+            matches: any[];
+            selected: Set<string>;
+        };
     };
     subscribe: (event: string, cb: () => void) => void;
     notify: (event: string) => void;
@@ -166,6 +173,13 @@ export const State: StateType = {
             backupMethod: 'file',
             applyMod: true,
             applyAuditTracking: false
+        },
+        inPlaceReplace: {
+            project: '',
+            db: '(default)',
+            kind: '',
+            matches: [],
+            selected: new Set<string>()
         }
     },
     subscribe: (event: string, cb: () => void): void => {

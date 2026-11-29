@@ -171,6 +171,55 @@ export const UI = {
             if (distaTgtDb) distaTgtDb.value = '(default)';
         });
 
+        // In-Place Find & Replace Project & Kind Dropdowns
+        setupDD('ds-replace-project', 'dd-ds-replace-project', id => {
+            if (State.ds.inPlaceReplace) {
+                State.ds.inPlaceReplace.project = id;
+                State.ds.inPlaceReplace.db = '(default)';
+                State.ds.inPlaceReplace.kind = '';
+            }
+            State.ds.src = id;
+            const dsSrc = Utils.$('ds-src') as HTMLInputElement | null;
+            if (dsSrc) dsSrc.value = id;
+            const repDb = Utils.$('ds-replace-db') as HTMLInputElement | null;
+            if (repDb) repDb.value = '(default)';
+            const repKind = Utils.$('ds-replace-kind') as HTMLInputElement | null;
+            if (repKind) repKind.value = '';
+            UI.loadDatabases(id, 'src');
+            UI.loadKinds(id, '(default)');
+        });
+
+        const replaceKindInp = Utils.$('ds-replace-kind') as HTMLInputElement | null;
+        const replaceKindMenu = Utils.$('dd-ds-replace-kind');
+        if (replaceKindInp && replaceKindMenu) {
+            const renderReplaceKinds = () => {
+                const f = replaceKindInp.value.toLowerCase();
+                const ft = State.ds.kinds.filter(kind => kind.toLowerCase().includes(f));
+                if (ft.length === 0) {
+                    renderEmptyMenu(replaceKindMenu, 'No matching kinds');
+                } else {
+                    replaceKindMenu.replaceChildren();
+                    ft.forEach(kind => {
+                        const item = document.createElement('div');
+                        item.className = 'dropdown-item';
+                        item.dataset.id = kind;
+                        item.innerHTML = `<span class="id">${Utils.escapeHtml(kind)}</span>`;
+                        item.onmousedown = (e) => {
+                            e.preventDefault();
+                            replaceKindInp.value = kind;
+                            if (State.ds.inPlaceReplace) State.ds.inPlaceReplace.kind = kind;
+                            replaceKindMenu.classList.remove('open');
+                        };
+                        replaceKindMenu.appendChild(item);
+                    });
+                }
+                replaceKindMenu.classList.add('open');
+            };
+            replaceKindInp.onfocus = renderReplaceKinds;
+            replaceKindInp.oninput = renderReplaceKinds;
+            replaceKindInp.onblur = () => setTimeout(() => replaceKindMenu.classList.remove('open'), 150);
+        }
+
         const cloneSrcKindInp = Utils.$('ds-clone-src-kind') as HTMLInputElement | null;
         const cloneSrcKindMenu = Utils.$('dd-ds-clone-src-kind');
         if (cloneSrcKindInp && cloneSrcKindMenu) {
@@ -281,6 +330,11 @@ export const UI = {
         if (State.ds.databasesTgt) setupSimpleDD('ds-clone-tgt-db', 'dd-ds-clone-tgt-db', State.ds.databasesTgt, 'tgtDb', null);
         if (State.ds.databasesSrc) setupSimpleDD('ds-dista-src-db', 'dd-ds-dista-src-db', State.ds.databasesSrc, 'srcDb', null, async (dbId) => {
             await UI.loadKinds(State.ds.src, dbId);
+        });
+        if (State.ds.databasesSrc) setupSimpleDD('ds-replace-db', 'dd-ds-replace-db', State.ds.databasesSrc, 'srcDb', null, async (dbId) => {
+            if (State.ds.inPlaceReplace) State.ds.inPlaceReplace.db = dbId;
+            const proj = (Utils.$('ds-replace-project') as HTMLInputElement | null)?.value.trim() || State.ds.src;
+            if (proj) await UI.loadKinds(proj, dbId);
         });
         if (State.ds.databasesTgt) setupSimpleDD('ds-dista-tgt-db', 'dd-ds-dista-tgt-db', State.ds.databasesTgt, 'tgtDb', null);
     },
@@ -1167,6 +1221,10 @@ export const UI = {
         if (distaBadge && !isModal) {
             distaBadge.textContent = `${State.ds.modRules.length} ${State.ds.modRules.length === 1 ? 'rule' : 'rules'}`;
         }
+        const replaceBadge = Utils.$('ds-replace-rules-count-badge');
+        if (replaceBadge && !isModal) {
+            replaceBadge.textContent = `${State.ds.modRules.length} ${State.ds.modRules.length === 1 ? 'rule' : 'rules'}`;
+        }
 
         container.replaceChildren();
 
@@ -1200,6 +1258,7 @@ export const UI = {
                     UI.renderDsRules('ds-rules-container', false);
                     UI.renderDsRules('ds-clone-rules-container', false);
                     UI.renderDsRules('ds-dista-rules-container', false);
+                    UI.renderDsRules('ds-replace-rules-container', false);
                     const modalList = document.querySelector('.modal-ds-rules-list') as HTMLElement | null;
                     if (modalList) UI.renderDsRules('modal-ds-rules-list', true);
                 };

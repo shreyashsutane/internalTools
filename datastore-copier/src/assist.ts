@@ -14,14 +14,14 @@ export interface AssistStep {
 }
 
 export class AssistManager {
-    private static active: boolean = true;
+    private static active: boolean = false;
     private static mascotState: MascotState = 'idle';
     private static overrideStep: AssistStep | null = null;
     private static overrideTimer: any = null;
 
     public static init(): void {
         const saved = localStorage.getItem('gcp_assist_mode');
-        this.active = saved === null ? true : saved === 'true';
+        this.active = saved === 'true';
     }
 
     public static isActive(): boolean {

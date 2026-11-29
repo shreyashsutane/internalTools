@@ -369,6 +369,9 @@ FROM `source-project-prod.analytics.orders`</code></pre>
                     <button id="tab-ds-sub-dista" type="button" class="tab-btn flex-1 text-center py-2 px-3 text-xs flex items-center justify-center gap-2">
                         <i class="fa-solid fa-layer-group text-rose-400"></i> DistaEntities / Template Copying
                     </button>
+                    <button id="tab-ds-sub-replace" type="button" class="tab-btn flex-1 text-center py-2 px-3 text-xs flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-wand-magic-sparkles text-emerald-400"></i> Find &amp; Replace (In-Place)
+                    </button>
                 </div>
 
                 <!-- SUBVIEW 1: COMPARE & SYNC -->
@@ -783,6 +786,119 @@ FROM `source-project-prod.analytics.orders`</code></pre>
                             </div>
                             <button id="btn-dista-start-copy" type="button" class="btn btn-p px-5 py-2.5 text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-black flex items-center justify-center gap-2 shadow-lg">
                                 <i class="fa-solid fa-bolt"></i> Start Relational Copy / Sync
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SUBVIEW 4: IN-PLACE FIND & REPLACE (SINGLE PROJECT & KIND) -->
+                <div id="ds-subview-replace" style="display:none">
+                    <div class="warning-box mb-4" style="border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.08);">
+                        <i class="fa-solid fa-wand-magic-sparkles text-emerald-400 text-base"></i>
+                        <div>
+                            <strong>In-Place Substring Find &amp; Replace.</strong> Scan entities in a single project and kind, preview matched entities, choose all or specific entities, and replace substrings directly in the same project with an automatic <code>.json.gz</code> rollback backup.
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                        <div class="dropdown-wrapper">
+                            <label class="block text-xs font-semibold mb-1" style="color:var(--muted)">PROJECT</label>
+                            <input id="ds-replace-project" class="inp" placeholder="Search project...">
+                            <div id="dd-ds-replace-project" class="dropdown-menu"></div>
+                        </div>
+                        <div class="dropdown-wrapper">
+                            <label class="block text-xs font-semibold mb-1" style="color:var(--muted)">DATABASE</label>
+                            <input id="ds-replace-db" class="inp" value="(default)" placeholder="(default)">
+                            <div id="dd-ds-replace-db" class="dropdown-menu"></div>
+                        </div>
+                        <div class="dropdown-wrapper">
+                            <label class="block text-xs font-semibold mb-1" style="color:var(--muted)">ENTITY KIND (SINGLE)</label>
+                            <input id="ds-replace-kind" class="inp" placeholder="Search and select kind...">
+                            <div id="dd-ds-replace-kind" class="dropdown-menu"></div>
+                        </div>
+                    </div>
+
+                    <!-- FIND & REPLACE SUBSTRING RULES -->
+                    <div class="mb-4 p-3 rounded-lg" style="background:var(--bg);border:1px solid var(--brd2)" id="ds-replace-rules-box">
+                        <div class="flex items-center justify-between mb-2">
+                            <div class="flex items-center gap-1.5">
+                                <label class="text-xs font-semibold" style="color:var(--muted)">SUBSTRING FIND &amp; REPLACE RULES</label>
+                                <span id="ds-replace-rules-count-badge" class="badge-pill" style="font-size:10px;padding:1px 6px;background:rgba(16,185,129,0.15);color:#34d399;border:1px solid rgba(16,185,129,0.3)">1 rule</span>
+                            </div>
+                            <button id="btn-add-ds-replace-rule" type="button" class="btn btn-xs py-1 px-2 text-[11px] font-semibold flex items-center gap-1" style="background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.4);color:#10b981">
+                                <i class="fa-solid fa-plus text-[10px]"></i> Add Rule
+                            </button>
+                        </div>
+                        <div id="ds-replace-rules-container" class="space-y-2.5 mb-2"></div>
+                        <div class="text-[11px] text-zinc-400 mt-1 flex items-center gap-1.5">
+                            <i class="fa-solid fa-circle-info text-emerald-400 text-[10px]"></i>
+                            <span>Use <code>*</code> in Property to replace the substring across all string properties (including inside nested maps/arrays).</span>
+                        </div>
+                    </div>
+
+                    <!-- ENTITY SCOPE SELECTION -->
+                    <div class="mb-4 p-3 rounded-lg" style="background:var(--bg);border:1px solid var(--brd2)">
+                        <label class="block text-xs font-semibold mb-2" style="color:var(--muted)">ENTITY TARGET SCOPE</label>
+                        <div class="flex flex-wrap items-center gap-4 mb-2">
+                            <label class="flex items-center gap-2 cursor-pointer text-xs text-zinc-200">
+                                <input type="radio" name="ds-replace-scope" value="all" checked />
+                                <span>All Entities in Kind (select from preview)</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer text-xs text-zinc-200">
+                                <input type="radio" name="ds-replace-scope" value="ids" />
+                                <span>Specific Entity IDs / Keys Only</span>
+                            </label>
+                        </div>
+                        <div id="ds-replace-ids-wrap" style="display:none" class="mt-2">
+                            <textarea id="ds-replace-ids" class="inp text-xs mono w-full" rows="3" placeholder="Enter comma or newline-separated Entity IDs/Keys (e.g. 1001, 1002 or Questions:1001). Supports >30 values."></textarea>
+                            <div id="ds-replace-ids-count" class="text-[10px] text-cyan-400/90 mt-1 mono" style="display:none"></div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="chk-replace-audit-tracking" class="rounded text-emerald-500 focus:ring-emerald-400" />
+                            <span class="text-xs text-zinc-200">Schema Audit Tracking (updatedAt / updatedByName)</span>
+                        </label>
+                        <button id="btn-ds-replace-scan" type="button" class="btn btn-p px-5 py-2.5 text-xs font-bold flex items-center gap-2">
+                            <i class="fa-solid fa-magnifying-glass"></i> Scan &amp; Preview Matches
+                        </button>
+                    </div>
+
+                    <!-- PREVIEW & SELECTION RESULTS -->
+                    <div id="ds-replace-preview-box" style="display:none" class="p-4 rounded-xl border border-emerald-500/30 bg-zinc-950/60 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <i class="fa-solid fa-list-check text-emerald-400"></i>
+                                <span class="text-xs font-bold text-white uppercase tracking-wider">Matched Entities Preview</span>
+                                <span id="ds-replace-match-count" class="badge-pill bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] px-2 py-0.5">0 matched</span>
+                                <span id="ds-replace-selected-count" class="badge-pill bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[11px] px-2 py-0.5">0 selected</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input id="ds-replace-search" class="inp text-xs" style="width:190px;padding:4px 8px" placeholder="Filter preview...">
+                                <button id="btn-ds-replace-select-all" type="button" class="btn btn-s text-[11px]" style="padding:4px 8px">Select All</button>
+                                <button id="btn-ds-replace-deselect-all" type="button" class="btn btn-s text-[11px]" style="padding:4px 8px">Deselect All</button>
+                            </div>
+                        </div>
+
+                        <div class="overflow-x-auto rounded-lg border border-white/10" style="max-height:360px; overflow-y:auto;">
+                            <table class="w-full text-xs text-left" style="border-collapse:collapse;">
+                                <thead style="position:sticky; top:0; background:var(--bg2); z-index:1;">
+                                    <tr style="border-bottom:1px solid var(--brd2)">
+                                        <th class="px-3 py-2 w-8"><input type="checkbox" id="chk-ds-replace-master" /></th>
+                                        <th class="px-3 py-2 font-semibold text-zinc-300">Entity Key</th>
+                                        <th class="px-3 py-2 font-semibold text-zinc-300">Name</th>
+                                        <th class="px-3 py-2 font-semibold text-zinc-300">Changed Properties</th>
+                                        <th class="px-3 py-2 font-semibold text-right text-zinc-300">Replacements</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ds-replace-preview-tbody" class="divide-y divide-white/5"></tbody>
+                            </table>
+                        </div>
+
+                        <div class="flex justify-end pt-1">
+                            <button id="btn-ds-replace-apply" type="button" class="btn btn-p px-5 py-2.5 text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-black flex items-center gap-2 shadow-lg" disabled>
+                                <i class="fa-solid fa-bolt"></i> Apply Find &amp; Replace to Selected
                             </button>
                         </div>
                     </div>
